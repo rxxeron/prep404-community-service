@@ -13,8 +13,9 @@ import { sendInternalError } from '../services/http_errors';
  * - Each circle has a weekly leaderboard (correct practice answers + correct exam
  *   answers since Saturday 00:00 Asia/Dhaka) and a "peers near your level" list
  *   (members within ±150 of your battle rating, active in the last 14 days).
- * - Learners challenge a peer to a 1v1: the app creates a private battle room on
- *   battle-service and sends its room code here; the peer accepts or declines.
+ * - Learners challenge a peer to a live 1v1: the app creates a private battle room on
+ *   battle-service and sends its room code here; the peer has CHALLENGE_WINDOW_SECONDS
+ *   to accept (the room closes at 90 s) or decline.
  *
  * Privacy (learners are often minors): peers see first name + initial, circle,
  * level band and weekly points only. No free-text chat between learners.
@@ -23,6 +24,12 @@ import { sendInternalError } from '../services/http_errors';
 export const MAX_CIRCLES = 3;
 export const PEER_WINDOW = 150;
 export const DEFAULT_RATING = 1200;
+/**
+ * Challenges are live: the challenger waits in a private battle room, and
+ * battle-service closes an unfilled room after 90 s. Expire a little earlier so
+ * an accepted challenge always lands in an open room.
+ */
+export const CHALLENGE_WINDOW_SECONDS = 85;
 
 export type LevelBand = 'foundation' | 'core' | 'advanced';
 export function levelBand(rating: number): LevelBand {
@@ -238,8 +245,10 @@ export const communityRoutes: FastifyPluginAsync<{ db: Pool; redis: RedisService
       );
       if (pending.rowCount) return reply.status(409).send({ error: 'You already have a challenge waiting with this learner.' });
       const ins = await db.query(
-        `INSERT INTO public.peer_challenges (circle_id, from_user_id, to_user_id, room_code) VALUES ($1::uuid, $2::uuid, $3::uuid, $4) RETURNING id, expires_at AS "expiresAt"`,
-        [circleId, userId, toUserId, roomCode],
+        `INSERT INTO public.peer_challenges (circle_id, from_user_id, to_user_id, room_code, expires_at)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, now() + make_interval(secs => $5))
+         RETURNING id, expires_at AS "expiresAt"`,
+        [circleId, userId, toUserId, roomCode, CHALLENGE_WINDOW_SECONDS],
       );
       return reply.status(201).send({ success: true, challenge: ins.rows[0] });
     } catch (err) {

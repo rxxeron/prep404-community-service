@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { levelBand, publicName, weekStartDhaka } from '../src/routes/community.routes';
+import { CHALLENGE_WINDOW_SECONDS, levelBand, publicName, weekStartDhaka } from '../src/routes/community.routes';
 
 assert.strictEqual(levelBand(1000), 'foundation');
 assert.strictEqual(levelBand(1200), 'core');
@@ -16,5 +16,8 @@ assert.strictEqual(weekStartDhaka(new Date('2026-12-11T14:00:00Z')), '2026-12-04
 assert.strictEqual(weekStartDhaka(new Date('2026-12-11T18:30:00Z')), '2026-12-11T18:00:00.000Z');
 // Fri 11 Dec 23:59 Dhaka is still the old week
 assert.strictEqual(weekStartDhaka(new Date('2026-12-11T17:59:00Z')), '2026-12-04T18:00:00.000Z');
+
+// A challenge must expire before battle-service closes the unfilled room (90 s).
+assert.ok(CHALLENGE_WINDOW_SECONDS > 30 && CHALLENGE_WINDOW_SECONDS < 90);
 
 console.log('community.test.ts passed');
